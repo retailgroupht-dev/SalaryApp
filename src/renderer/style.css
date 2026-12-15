@@ -84,6 +84,7 @@ body[data-source="auto"] .manual-only, body[data-source="manual"] .auto-only { d
 .badge.ok { background: #dcfce7; color: var(--ok); }
 .badge.refused, .badge.cancelled { background: #fee2e2; color: var(--danger); }
 .badge.nodata { background: #fef3c7; color: var(--warn); }
+.badge.unknown { background: none; padding: 1px 0; color: var(--muted); }
 .detail { margin-top: 18px; }
 .hidden { display: none !important; }
 

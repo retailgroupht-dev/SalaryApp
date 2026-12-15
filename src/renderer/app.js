@@ -44,6 +44,22 @@ function statusLabel(status, track) {
   if ((t.np && t.np.code && t.np.code !== '3') || (t.rd && t.rd.status && !RD_ERROR.test(t.rd.status))) return 'В дорозі';
   return t.mp ? 'В обробці' : STATUS.checking;
 }
+// як lib.pickedUp: чи забрав покупець посилку — true / false / null (невідомо)
+const RD_DELIVERED = /видан|доставлен|вручен|отриман|одержан|получен/i;
+const rdDelivered = (rd) => String(rd.code) === '60030' || RD_DELIVERED.test(rd.status);
+const MP_DONE = /виконан|выполнен|завершен|закрито|отриман|доставлен|получен/i; // для записів, збережених до появи mp.done
+function pickedUp(o) {
+  const { np, rd, mp, problem } = o.track || {};
+  if (o.status === 'refused' || problem === 'ОТКАЗ' || problem === 'ВОЗВРАТ') return false;
+  if (np && np.code && np.code !== '3') return ['9', '10', '11'].includes(np.code);
+  if (rd && rd.status && !RD_ERROR.test(rd.status) && rd.status !== 'статус не прийшов') return rdDelivered(rd);
+  if (mp && (mp.done != null ? mp.done : MP_DONE.test(mp.status))) return true;
+  return null;
+}
+function pickedUpLabel(o) {
+  const v = pickedUp(o);
+  return v == null ? 'невідомо' : v ? 'так' : 'ні';
+}
 // як lib.statusRank / lib.orderCompare
 function statusRank(o) {
   const t = o.track || {};
@@ -58,6 +74,9 @@ const orderCompare = (a, b) => statusRank(a) - statusRank(b) || ((data.employees
 const badge = (status, label) => `<span class="badge ${status}">${esc(label || STATUS[status] || status)}</span>`;
 // o — замовлення або відправлення: {status, track, number, orderId}.
 const statusCell = (o, note) => `<td class="status-cell" title="${esc(note || '')}">${badge(o.status, statusLabel(o.status, o.track))}<div class="detail clip">${esc(statusDetail(o.track, o))}</div></td>`;
+const PICKED_BADGE = { так: 'ok', ні: '', невідомо: 'unknown' };
+const PICKED_TITLE = { так: 'Покупець отримав посилку', ні: 'Посилку не забрано: ще їде, чекає у відділенні, відмова або повернення', невідомо: 'Перевізник даних не дав, а маркетплейс замовлення не завершив' };
+const pickedCell = (o) => { const v = pickedUpLabel(o); return `<td title="${PICKED_TITLE[v]}"><span class="badge ${PICKED_BADGE[v]}">${v}</span></td>`; };
 let toastTimer = null;
 function toast(text) {
   const el = $('#toast'); el.textContent = text; el.classList.remove('hidden');
@@ -155,9 +174,9 @@ function renderOrders() {
   $('#ordersTable tbody').innerHTML = list.slice(0, 2000).map((o) => `<tr data-id="${o.id}">
     <td><input type="checkbox" class="sel" data-id="${o.id}" ${state.selected.has(o.id) ? 'checked' : ''}></td>
     <td class="nowrap">${o.date}</td><td>${esc(empName(o.employeeId))}</td><td class="product"><div class="clip" title="${esc(o.product)}">${esc(o.product)}</div></td>${numCells(o)}
-    <td class="num">${fmt(o.amount)}</td><td class="nowrap">${esc(o.channel)}</td>${statusCell(o, trackTitle(o))}
+    <td class="num">${fmt(o.amount)}</td><td class="nowrap">${esc(o.channel)}</td>${statusCell(o, trackTitle(o))}${pickedCell(o)}
     <td><button class="small secondary edit" data-id="${o.id}">Змінити</button></td></tr>`).join('')
-    || `<tr><td colspan="10" class="hint">${state.ordersSource === 'auto' ? 'Замовлень немає. Зберіть їх з кабінетів у вкладці «Відправлення» або зачекайте на автоматичне оновлення.' : 'Замовлень немає. Вставте рядки з таблиці або номери вище.'}</td></tr>`;
+    || `<tr><td colspan="11" class="hint">${state.ordersSource === 'auto' ? 'Замовлень немає. Зберіть їх з кабінетів у вкладці «Відправлення» або зачекайте на автоматичне оновлення.' : 'Замовлень немає. Вставте рядки з таблиці або номери вище.'}</td></tr>`;
   $('#ordersCount').textContent = `Показано ${Math.min(list.length, 2000)} з ${list.length} (у наборі ${data.orders.filter((o) => o.source === state.ordersSource).length}, усього в базі ${data.orders.length})`;
 }
 

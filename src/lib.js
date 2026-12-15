@@ -169,6 +169,26 @@ function statusLabel(status, track) {
   return t.mp ? 'В обробці' : STATUS.checking;
 }
 
+// Чи забрав покупець посилку: true / false / null (невідомо). Це факт видачі, а не статус «Виконано»: забрана посилка
+// без суми має статус «Немає даних», а тут — «так» (власник 2026-12-15). Відмова чи повернення з будь-якого джерела — ні;
+// далі перевізник (видав — так, створено / у дорозі / у відділенні — ні); якщо він не відповів — чи завершив
+// замовлення маркетплейс. Незавершене чи скасоване в кабінеті без даних перевізника — невідомо, а не «ні».
+const RD_DELIVERED = /видан|доставлен|вручен|отриман|одержан|получен/i;
+const rdDelivered = (rd) => String(rd.code) === '60030' || RD_DELIVERED.test(rd.status);
+const MP_DONE = /виконан|выполнен|завершен|закрито|отриман|доставлен|получен/i; // для записів, збережених до появи mp.done
+function pickedUp(o) {
+  const { np, rd, mp, problem } = o.track || {};
+  if (o.status === 'refused' || problem === 'ОТКАЗ' || problem === 'ВОЗВРАТ') return false;
+  if (np && np.code && np.code !== '3') return ['9', '10', '11'].includes(np.code);
+  if (rd && rd.status && !RD_ERROR.test(rd.status) && rd.status !== 'статус не прийшов') return rdDelivered(rd);
+  if (mp && (mp.done != null ? mp.done : MP_DONE.test(mp.status))) return true;
+  return null;
+}
+function pickedUpLabel(o) {
+  const v = pickedUp(o);
+  return v == null ? 'невідомо' : v ? 'так' : 'ні';
+}
+
 // Порядок у списках замовлень за кольором статусу (власник 2026-11-19): зелені (виконано) → жовті (немає даних, далі
 // не відправлено — НП код 1, далі неправильні рядки) → сірі (у дорозі / в обробці) → червоні (відмова, повернення,
 // скасовано); у групі — працівник за абеткою, далі новіші вище.
@@ -337,6 +357,6 @@ function buildXlsx(sheets) {
 
 module.exports = {
   STATUS, DEFAULT_EMPLOYEES,
-  SOURCE, statusDetail, statusLabel, CHECKING_GROUP, NO_NUMBER, DUP, splitPasted, htmlTable, toCsv, mergeOrders,
+  SOURCE, statusDetail, statusLabel, rdDelivered, pickedUp, pickedUpLabel, CHECKING_GROUP, NO_NUMBER, DUP, splitPasted, htmlTable, toCsv, mergeOrders,
   calcSalary, monthOf, orderMonth, sheetDate, statusRank, orderCompare, round2, buildXlsx, crc32,
 };

@@ -800,8 +800,8 @@ class Service {
   orderSheets(orders) {
     const byId = new Map(this.data.employees.map((e) => [e.id, e.name]));
     const sorted = [...orders].sort(lib.orderCompare((id) => byId.get(id)));
-    const table = (list) => [['Дата', 'Працівник', 'Товар', 'ТТН', '№ замовлення', 'Сума', 'Канал', 'Статус', 'Деталі'],
-      ...list.map((o) => [o.date, byId.get(o.employeeId) || '', o.product, o.number, o.orderId || '', o.amount, o.channel, lib.statusLabel(o.status, o.track), lib.statusDetail(o.track, o)])];
+    const table = (list) => [['Дата', 'Працівник', 'Товар', 'ТТН', '№ замовлення', 'Сума', 'Канал', 'Статус', 'Деталі', 'Забрано'],
+      ...list.map((o) => [o.date, byId.get(o.employeeId) || '', o.product, o.number, o.orderId || '', o.amount, o.channel, lib.statusLabel(o.status, o.track), lib.statusDetail(o.track, o), lib.pickedUpLabel(o)])];
     return [
       { name: 'Усі замовлення', rows: table(sorted) },
       { name: 'Відміни', rows: table(sorted.filter((o) => o.status === 'refused' || o.status === 'cancelled')) },

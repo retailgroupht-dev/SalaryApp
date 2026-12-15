@@ -133,3 +133,32 @@ test('порядок у списку за кольором: зелені (за �
   // виконано Насті, Товкес → немає даних → не відправлено → неправильний → у дорозі → відмова → повернення → скасовано
   assert.deepStrictEqual(list.sort(lib.orderCompare((id) => names[id])).map((x) => x.id), [9, 4, 8, 2, 6, 1, 7, 3, 5]);
 });
+
+test('«Забрано»: факт видачі за перевізником і маркетплейсом — так / ні / невідомо', () => {
+  const np = (code) => ({ np: { code, status: 'x' } }), rd = (code, status) => ({ rd: { code, status } });
+  const mp = (status, done) => ({ mp: { kind: 'prom', channel: 'Пром', status, done } });
+  const label = (status, track) => lib.pickedUpLabel({ status, track });
+  for (const c of ['9', '10', '11']) assert.strictEqual(label('ok', np(c)), 'так');
+  assert.strictEqual(label('nodata', Object.assign({ noAmount: true }, np('9'))), 'так'); // забрана, але без суми
+  for (const c of ['1', '5', '7', '8', '104']) assert.strictEqual(label('checking', np(c)), 'ні'); // створена, у дорозі, чекає
+  assert.strictEqual(label('refused', Object.assign({ problem: 'ОТКАЗ' }, np('102'))), 'ні');
+  assert.strictEqual(label('refused', Object.assign({ problem: 'ВОЗВРАТ' }, np('9'))), 'ні'); // забрали й повернули
+  assert.strictEqual(label('cancelled', Object.assign({ problem: 'ОТМЕНА' }, np('9'), mp('Отменен', false))), 'так'); // у кабінеті скасовано, але посилку видано
+  assert.strictEqual(label('ok', rd(60030, 'Видано')), 'так');
+  assert.strictEqual(label('checking', rd(40040, 'У відділенні')), 'ні');
+  assert.strictEqual(label('refused', Object.assign({ problem: 'ОТКАЗ' }, rd(60040, 'Відмова від одержання'))), 'ні');
+  // перевізник не відповів або номера не знає — за маркетплейсом; незавершене чи скасоване там — невідомо, а не «ні»
+  assert.strictEqual(label('ok', Object.assign(rd(undefined, 'HTTP 429'), mp('Выполнен', true))), 'так');
+  assert.strictEqual(label('ok', Object.assign(np('3'), mp('Закрито'))), 'так'); // запис, збережений до mp.done
+  assert.strictEqual(label('checking', mp('Принят', false)), 'невідомо');
+  assert.strictEqual(label('checking', mp('Готово до видачі')), 'невідомо');
+  assert.strictEqual(label('cancelled', Object.assign({ problem: 'ОТМЕНА' }, mp('Отменен', false))), 'невідомо');
+  assert.strictEqual(label('checking', rd(undefined, 'HTTP 429')), 'невідомо');
+  assert.strictEqual(label('nodata', np('3')), 'невідомо');
+  assert.strictEqual(label('ok', null), 'невідомо'); // статус поставили руками, даних про видачу немає
+});
+
+test('«Забрано» у вікні рахується тим самим кодом, що й в експорті', () => {
+  const src = require('fs').readFileSync(require('path').join(__dirname, '../src/renderer/app.js'), 'utf8').replace(/\r\n/g, '\n');
+  assert.ok(src.includes(lib.pickedUp.toString().replace(/\r\n/g, '\n')) && src.includes(lib.pickedUpLabel.toString().replace(/\r\n/g, '\n')));
+});

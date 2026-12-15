@@ -10,6 +10,7 @@
 
 const np = require('./np');
 const mp = require('./marketplaces');
+const lib = require('./lib');
 
 const STATUS_BY_PROBLEM = { 'ОТКАЗ': 'refused', 'ВОЗВРАТ': 'refused', 'ОТМЕНА': 'cancelled' };
 
@@ -77,7 +78,7 @@ function combine(number, npR, mpR, rdR) {
   // Нова Пошта — остання (власник 2026-11-21): «Виконано», якщо видачу підтвердив кабінет маркетплейсу, далі
   // Rozetka Delivery, і лише потім НП; «в дорозі» НП не перебиває «Виконано» маркетплейсу. Відмова / повернення /
   // скасування з будь-якого джерела, як і раніше, важливіші (інакше замовлення з відмовою на НП пішло б у зарплату).
-  const rdDelivered = rdOk && (String(rdR.code) === '60030' || /видан|доставлен|вручен|отриман|одержан|получен/i.test(rdR.status));
+  const rdDelivered = rdOk && lib.rdDelivered(rdR);
   let status;
   if (problem) status = STATUS_BY_PROBLEM[problem];
   else if (!found) status = 'nodata';
@@ -108,7 +109,7 @@ function combine(number, npR, mpR, rdR) {
     note: (problem ? `${problem} (${problemLabel}); ` : '') + notes.join('; '),
     // announced — оголошена вартість НП: як суму продажу не беремо (без рішення власника), лише показуємо в примітці
     np: npR ? { status: npR.npStatus, code: npR.npCode, reason: npR.reason, received: npR.dateReceived, announced: npR.announced || null } : null,
-    mp: mpR ? { kind: mpR.kind, channel: mpR.channel, orderId: mpR.orderId, status: mpR.status } : null,
+    mp: mpR ? { kind: mpR.kind, channel: mpR.channel, orderId: mpR.orderId, status: mpR.status, done: mpR.done } : null,
     rd: rdR ? { status: rdR.status, code: rdR.code, date: rdR.date } : null,
   };
 }

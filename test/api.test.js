@@ -607,3 +607,27 @@ test('вставка: назва товару з таблиці головна �
     assert.strictEqual(t.service.data.orders.length, 1);
   } finally { await t.cleanup(); }
 });
+
+test('колонка «Забрано»: з відповідей НП у записі й експорті; вставка експорту назад і зарплата не змінюються', async () => {
+  const t = await setup();
+  NP_DOCS[20451599000001] = { StatusCode: '9', Status: 'Відправлення отримано', DateCreated: '01-10-2026 10:00:00', RecipientDateTime: '03.10.2026 10:00:00', RedeliverySum: '', AfterpaymentOnGoodsCost: 0, AnnouncedPrice: '' };
+  NP_DOCS[20451599000002] = { StatusCode: '7', Status: 'Прибув на відділення', DateCreated: '02-10-2026 10:00:00' };
+  try {
+    const rows = [['щітка', '20451520852070', 'Настя'], ['без суми', '20451599000001', 'Настя'], ['чекає', '20451599000002', 'Товкес'], ['відмова', '20451535524936', 'Товкес'], ['нема ніде', '20459999999999', 'Настя'], ['без ТТН', '', 'Настя']];
+    await t.call('POST', '/api/import/paste', { rows, month: '2026-10' });
+    const sheet = t.service.orderSheets(t.service.listOrders({ source: 'manual' }))[0].rows;
+    assert.strictEqual(sheet[0][sheet[0].length - 1], 'Забрано');
+    const cell = (list) => Object.fromEntries(list.slice(1).map((r) => [r[2], [r[7], r[r.length - 1]]]));
+    assert.deepStrictEqual(cell(sheet), { щітка: ['Виконано', 'так'], 'без суми': ['Немає даних', 'так'], чекає: ['В дорозі', 'ні'],
+      відмова: ['Відмова', 'ні'], 'нема ніде': ['Немає даних', 'невідомо'], 'без ТТН': ['Немає даних', 'невідомо'] });
+    const csv = (await t.call('GET', '/api/orders?source=manual&format=csv')).body.toString('utf8');
+    assert.match(csv, /Деталі,Забрано\r?\n/);
+    // власний експорт, вставлений назад: ті самі записи, нічого не додано й не зіпсовано
+    const snap = () => JSON.stringify(t.service.data.orders.map((o) => [o.id, o.product, o.number, o.employeeId, o.amount, o.status, o.invalid]));
+    const before = snap(), salary = JSON.stringify(t.service.salary('2026-10', 'manual'));
+    const r = await t.call('POST', '/api/import/paste', { rows: sheet.slice(1), month: '2026-10' });
+    assert.deepStrictEqual({ total: r.body.total, added: r.body.added, invalid: r.body.invalid.length }, { total: 6, added: 0, invalid: 0 });
+    assert.strictEqual(snap(), before);
+    assert.strictEqual(JSON.stringify(t.service.salary('2026-10', 'manual')), salary);
+  } finally { delete NP_DOCS[20451599000001]; delete NP_DOCS[20451599000002]; await t.cleanup(); }
+});
